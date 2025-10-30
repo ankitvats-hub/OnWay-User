@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import Home from './pages/Home'
-import Login from './pages/auth/Login'
-import Signup from './pages/auth/Signup'
+
+import UserDashboard from './pages/userDashboard.jsx';
 import './index.css'; 
 
 import { Routes, Route } from "react-router-dom";
+
 
 
 
@@ -17,14 +18,13 @@ export default function App() {
         <Route path="/" element={<Home />} />
 
       
-         <Route path="/login" element={<Login />} />
-         <Route path="/signup" element={<Signup />} />
-        
+         <Route path="/dashboard" element={<UserDashboard />} />
 
       </Routes>
     
     </>
- 
-
   );
 }
+
+
+
