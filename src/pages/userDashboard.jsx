@@ -1,6 +1,12 @@
 import React, { useState, useCallback, useEffect, useRef } from "react";
 import { MapPin, Navigation, Bike, Car, Truck } from "lucide-react";
-import { GoogleMap, useLoadScript, Marker } from "@react-google-maps/api";
+import {
+  GoogleMap,
+  useLoadScript,
+  Marker,
+  DirectionsService,
+  DirectionsRenderer, 
+} from "@react-google-maps/api";
 import { useDispatch, useSelector } from "react-redux";
 import { getFareEstimate, setPickup, setDrop } from "../redux/slices/rideSlice";
 
@@ -12,7 +18,7 @@ const mapContainerStyle = {
   margin: "0 auto",
 };
 
-const center = { lat: 28.6139, lng: 77.209 }; // Default Delhi
+const center = { lat: 28.6139, lng: 77.209 };
 
 export default function UserDashboard() {
   const { isLoaded } = useLoadScript({
@@ -35,16 +41,19 @@ export default function UserDashboard() {
     carfare: 0,
     autofare: 0,
   });
+  const [distance, setDistance] = useState(null);
+  const [duration, setDuration] = useState(null);
+
+  
+  const [directions, setDirections] = useState(null);
 
   const mapRef = useRef();
 
-  // 🟢 Run only once on mount to initialize input fields
   useEffect(() => {
     if (savedPickup) setPickupInput(savedPickup);
     if (savedDrop) setDropInput(savedDrop);
-  }, []); // ← empty deps so no re-render loop
+  }, []);
 
-  // 🟢 Sync redux when user changes input manually
   const handlePickupChange = (e) => {
     const value = e.target.value;
     setPickupInput(value);
@@ -57,7 +66,6 @@ export default function UserDashboard() {
     dispatch(setDrop(value));
   };
 
-  // 🟢 Fetch fare when pickup/drop changes (debounced behavior)
   useEffect(() => {
     const timeout = setTimeout(() => {
       if (pickup && drop) {
@@ -67,7 +75,7 @@ export default function UserDashboard() {
           }
         });
       }
-    }, 500); // small delay to avoid spam
+    }, 500);
     return () => clearTimeout(timeout);
   }, [pickup, drop, dispatch]);
 
@@ -91,6 +99,32 @@ export default function UserDashboard() {
     },
     [pickupPos, dropPos]
   );
+
+ useEffect(() => {
+  if (pickup && drop) {
+    const service = new google.maps.DirectionsService();
+    service.route(
+      {
+        origin: pickup,
+        destination: drop,
+        travelMode: google.maps.TravelMode.DRIVING,
+      },
+      (result, status) => {
+        if (status === "OK" && result) {
+          setDirections(result);
+
+          // 🟢 Extract distance & duration
+          const route = result.routes[0].legs[0];
+          setDistance(route.distance.text);
+          setDuration(route.duration.text);
+        } else {
+          console.error("Error fetching directions:", status);
+        }
+      }
+    );
+  }
+}, [pickup, drop]);
+
 
   const handleBook = () => {
     if (!pickup || !drop) {
@@ -161,10 +195,30 @@ export default function UserDashboard() {
           onClick={handleMapClick}
           onLoad={onMapLoad}
         >
-          {pickupPos && <Marker position={pickupPos} label="P" />}
-          {dropPos && <Marker position={dropPos} label="D" />}
+          {pickup && <Marker position={pickup} label="P" />}
+          {drop && <Marker position={drop} label="D" />}
+
+          {/* 🟢 Draw the route line */}
+          {directions && <DirectionsRenderer directions={directions} />}
         </GoogleMap>
       </div>
+      {/* Trip Details Section */}
+{distance && duration && (
+  <div className="w-[90%] mt-4 p-4 bg-white rounded-2xl shadow-md">
+    <h2 className="text-lg font-semibold text-[#00ADB5] mb-2">
+      Trip Details
+    </h2>
+    <div className="flex justify-between text-gray-700">
+      <p>
+        <span className="font-medium">Distance:</span> {distance}
+      </p>
+      <p>
+        <span className="font-medium">Duration:</span> {duration}
+      </p>
+    </div>
+  </div>
+)}
+
 
       {/* Ride Options */}
       <div className="w-[90%] mt-4 space-y-3">
