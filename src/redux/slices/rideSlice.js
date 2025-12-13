@@ -8,6 +8,26 @@ export const getFareEstimate = createAsyncThunk(
   async ({ pickup, drop }, { rejectWithValue }) => {
     try {
       const res = await axiosInstance.post("/ride/calculate", { pickup, drop });
+      console.log("Fare estimate response:", res);
+    
+      return res.data; 
+    } catch (err) {
+      return rejectWithValue(err.response?.data || err.message);
+    }
+  }
+);
+export const createRide = createAsyncThunk(
+  "ride/createRide",
+  async ({ pickup, drop, vehicleType, assignedDriverId, userId }, { rejectWithValue }) => {
+    try {
+      const res = await axiosInstance.post("/ride/create", {
+        pickup,
+        drop,
+        vehicleType,
+        assignedDriverId,
+        userId,
+      });
+      console.log("Create ride response:", res);
     
       return res.data; 
     } catch (err) {
