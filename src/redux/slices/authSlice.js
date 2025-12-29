@@ -51,6 +51,7 @@ export const login = createAsyncThunk(
     try {
       const response = await axiosInstance.post('/auth/login', data);
       const token = response?.data?.data?.token;
+      console.log("token from login thunk", token);
 
       if (token) {
         localStorage.setItem("authToken", token);
@@ -96,10 +97,13 @@ export const verifyPhoneOTP = createAsyncThunk(
       const response = await axiosInstance.post('/auth/verify-phone-otp', { contactNumber: phone, otp });
       console.log("response from verify otp thunk", response);
       const token = response?.data?.data?.token;
+      const userData = response?.data?.data?.user;
+      console.log("userData from verify otp thunk", userData);
 
       if (token) {
         localStorage.setItem("authToken", token);
       }
+      localStorage.setItem("data", JSON.stringify(userData));
 
 
       console.log('Verify OTP response:', response?.data?.message || 'OTP verified successfully');

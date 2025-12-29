@@ -6,11 +6,18 @@ import {
   DirectionsRenderer,
 } from "@react-google-maps/api";
 import { useDispatch, useSelector } from "react-redux";
-import { getFareEstimate, setPickup, setDrop,createRide } from "../redux/slices/rideSlice";
-
+import {
+  getFareEstimate,
+  setPickup,
+  setDrop,
+  createRide,
+} from "../redux/slices/rideSlice";
 
 import PhoneLogin from "./auth/otpLogin.jsx";
-import VerifyOTP from "./auth/otpVerify.jsx"; 
+import VerifyOTP from "./auth/otpVerify.jsx";
+import logout from "../redux/slices/authSlice"
+import { useNavigate } from "react-router-dom";
+import socket from "../socket";
 
 const mapContainerStyle = {
   width: "100%",
@@ -29,9 +36,23 @@ export default function UserDashboard() {
   });
 
   const dispatch = useDispatch();
+  const navigate = useNavigate();
   const { pickup: savedPickup, drop: savedDrop, fare } = useSelector(
     (state) => state.ride
   );
+
+let userData = null;
+
+try {
+  const raw = localStorage.getItem("data");
+  userData = raw ? JSON.parse(raw) : null;
+} catch (e) {
+  console.error("Invalid user data in localStorage", e);
+  userData = null;
+}
+
+const userId = userData?._id;
+
 
   const [pickup, setPickupInput] = useState("");
   const [drop, setDropInput] = useState("");
@@ -51,7 +72,38 @@ export default function UserDashboard() {
   const [pendingRide, setPendingRide] = useState(false);
   const [loginPhone, setLoginPhone] = useState("");
 
+  
+  const [searchingPilot, setSearchingPilot] = useState(false);
+  const [assignedPilot, setAssignedPilot] = useState(null);
+
   const mapRef = useRef();
+
+  
+  useEffect(() => {
+    if (!userId) return;
+
+    socket.connect();
+
+    socket.on("connect", () => {
+      socket.emit("user_join", userId);
+    });
+
+    socket.on("ride_accepted", (data) => {
+      setSearchingPilot(false);
+      setAssignedPilot(data.pilot);
+    });
+
+    socket.on("disconnect", () => {});
+
+    return () => {
+      socket.off("connect");
+      socket.off("ride_accepted");
+      socket.off("disconnect");
+      socket.disconnect();
+    };
+  }, [userId]);
+
+
 
   useEffect(() => {
     if (savedPickup) setPickupInput(savedPickup);
@@ -105,43 +157,39 @@ export default function UserDashboard() {
     }
   }, [pickup, drop]);
 
-
+  
   const confirmRide = () => {
-    const fareToShow =
-      selectedRide === "bike"
-        ? fareData.bikefare
-        : selectedRide === "car"
-        ? fareData.carfare
-        : fareData.autofare;
-    dispatch(createRide({
-      pickup,
-      drop,
-      vehicleType: selectedRide,
-      assignedDriverId: null,
-      userId: null,
-    }))
-    .then((res) => {
-      if (res.meta.requestStatus === "fulfilled") {
-        console.log("Ride created successfully:", res.payload);
-      } else {
-        console.error("Error creating ride:", res.payload);
-      }
-    });
-    alert(
-      `✅ Ride booked successfully!\n\nVehicle: ${selectedRide.toUpperCase()}\nFrom: ${pickup}\nTo: ${drop}\nFare: ₹${fareToShow}`
+    setSearchingPilot(true);
+
+    dispatch(
+      createRide({
+        pickup,
+        drop,
+        vehicleType: selectedRide,
+        assignedDriverId: null,
+        userId,
+      })
     );
 
     setPendingRide(false);
   };
 
-  
+    const handleLogout = () => {
+   
+    localStorage.clear();
+
+    socket.disconnect();
+
+    navigate("/");
+  };
+
   const handleBook = () => {
     if (!pickup || !drop) {
       alert("Please enter both pickup and drop locations!");
       return;
     }
 
-    const token = localStorage.getItem("userAuthToken");
+    const token = localStorage.getItem("authToken");
 
     if (!token) {
       setPendingRide(true);
@@ -152,18 +200,16 @@ export default function UserDashboard() {
     confirmRide();
   };
 
-  if (!isLoaded)
-    return <p className="text-center mt-20 text-gray-600">Loading Map...</p>;
+  if (!isLoaded) return <p className="text-center mt-20 text-gray-600">Loading Map...</p>;
 
   return (
-    <div className="flex flex-col items-center w-full min-h-screen bg-gradient-to-b from-[#00ADB5]/10 to-white pb-10">
+    <div className="flex flex-col items-center w-full min-h-screen bg-linear-to-b from-[#00ADB5]/10 to-white pb-10">
 
-      {/* Navbar */}
-      <div className="w-full px-5 py-3 bg-white shadow-md">
+      <div className="w-full px-5 py-3 bg-white shadow-md flex justify-between items-center sticky top-0 z-10">
         <h1 className="text-2xl font-bold text-[#00ADB5]">OnWay Dashboard</h1>
+        <h2 className="text-l font-bold text-[#00ADB5] hover:text-[#066065] cursor-pointer" onClick={handleLogout}> logout</h2>
       </div>
 
-      {/* Inputs */}
       <div className="w-[90%] bg-white mt-4 p-4 rounded-2xl shadow-sm">
         <div className="flex items-center mb-3">
           <MapPin className="text-green-500 mr-2" />
@@ -186,7 +232,6 @@ export default function UserDashboard() {
         </div>
       </div>
 
-      {/* Map */}
       <div className="mt-4 w-[90%] rounded-2xl overflow-hidden shadow-lg">
         <GoogleMap
           mapContainerStyle={mapContainerStyle}
@@ -198,7 +243,6 @@ export default function UserDashboard() {
         </GoogleMap>
       </div>
 
-      {/* Ride Options */}
       <div className="w-[90%] mt-4 space-y-3">
         <RideOption id="bike" name="Bike" fare={fareData.bikefare}
           selected={selectedRide} setSelected={setSelectedRide} icon={<Bike size={20} />} />
@@ -208,7 +252,6 @@ export default function UserDashboard() {
           selected={selectedRide} setSelected={setSelectedRide} icon={<Truck size={20} />} />
       </div>
 
-      {/* Confirm Button */}
       <button
         onClick={handleBook}
         className="mt-5 w-[90%] py-3 bg-[#00ADB5] text-white rounded-2xl font-semibold"
@@ -216,7 +259,23 @@ export default function UserDashboard() {
         Confirm Ride
       </button>
 
-      {/* 🔐 PHONE LOGIN POPUP */}
+      {searchingPilot && (
+        <p className="mt-4 text-[#00ADB5] font-semibold">
+          🔍 Searching for nearby pilot...
+        </p>
+      )}
+
+      {assignedPilot && (
+        <div className="mt-4 bg-white p-4 rounded-xl shadow-sm w-[90%]">
+          <p className="font-semibold text-green-600">
+            🚖 Pilot Assigned
+          </p>
+          <p>Name: {assignedPilot.name}</p>
+          <p>Vehicle: {assignedPilot.vehicleType}</p>
+          <p>Phone: {assignedPilot.phone}</p>
+        </div>
+      )}
+
       {showLoginPopup && (
         <PhoneLogin
           onClose={() => setShowLoginPopup(false)}
@@ -228,14 +287,13 @@ export default function UserDashboard() {
         />
       )}
 
-      {/* 🔐 OTP VERIFY POPUP */}
       {showOtpPopup && (
         <VerifyOTP
           phone={loginPhone}
           onClose={() => setShowOtpPopup(false)}
           onVerified={() => {
             setShowOtpPopup(false);
-            localStorage.setItem("userAuthToken", "verified-user");
+            localStorage.setItem("authToken", "verified-user");
             if (pendingRide) confirmRide();
           }}
         />
