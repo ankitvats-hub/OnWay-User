@@ -3,7 +3,8 @@ import { MapPin, Navigation, Bike, Car, Truck } from "lucide-react";
 import {
   GoogleMap,
   useLoadScript,
-  DirectionsRenderer,
+  DirectionsRenderer, Marker
+
 } from "@react-google-maps/api";
 import { useDispatch, useSelector } from "react-redux";
 import {
@@ -41,17 +42,17 @@ export default function UserDashboard() {
     (state) => state.ride
   );
 
-let userData = null;
+  let userData = null;
 
-try {
-  const raw = localStorage.getItem("data");
-  userData = raw ? JSON.parse(raw) : null;
-} catch (e) {
-  console.error("Invalid user data in localStorage", e);
-  userData = null;
-}
+  try {
+    const raw = localStorage.getItem("data");
+    userData = raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    console.error("Invalid user data in localStorage", e);
+    userData = null;
+  }
 
-const userId = userData?._id;
+  const userId = userData?._id;
 
 
   const [pickup, setPickupInput] = useState("");
@@ -66,19 +67,21 @@ const userId = userData?._id;
 
   const [directions, setDirections] = useState(null);
 
-  
+
   const [showLoginPopup, setShowLoginPopup] = useState(false);
   const [showOtpPopup, setShowOtpPopup] = useState(false);
   const [pendingRide, setPendingRide] = useState(false);
   const [loginPhone, setLoginPhone] = useState("");
 
-  
+
   const [searchingPilot, setSearchingPilot] = useState(false);
   const [assignedPilot, setAssignedPilot] = useState(null);
+  const [pilotLocation, setPilotLocation] = useState(null);
+
 
   const mapRef = useRef();
 
-  
+
   useEffect(() => {
     if (!userId) return;
 
@@ -91,9 +94,11 @@ const userId = userData?._id;
     socket.on("ride_accepted", (data) => {
       setSearchingPilot(false);
       setAssignedPilot(data.pilot);
+      setPilotLocation(data.pilot.location);
+      console.log("pilot location update received:", data.pilot.location);
     });
 
-    socket.on("disconnect", () => {});
+    socket.on("disconnect", () => { });
 
     return () => {
       socket.off("connect");
@@ -157,7 +162,7 @@ const userId = userData?._id;
     }
   }, [pickup, drop]);
 
-  
+
   const confirmRide = () => {
     setSearchingPilot(true);
 
@@ -174,8 +179,8 @@ const userId = userData?._id;
     setPendingRide(false);
   };
 
-    const handleLogout = () => {
-   
+  const handleLogout = () => {
+
     localStorage.clear();
 
     socket.disconnect();
@@ -240,6 +245,17 @@ const userId = userData?._id;
           onLoad={(map) => (mapRef.current = map)}
         >
           {directions && <DirectionsRenderer directions={directions} />}
+
+          {pilotLocation && (
+  <Marker
+    position={{
+      lat: Number(pilotLocation.lat),
+      lng: Number(pilotLocation.lng),
+    }}
+  />
+)}
+
+
         </GoogleMap>
       </div>
 
@@ -306,11 +322,10 @@ function RideOption({ id, name, fare, selected, setSelected, icon }) {
   return (
     <div
       onClick={() => setSelected(id)}
-      className={`flex justify-between items-center p-3 rounded-xl border cursor-pointer ${
-        selected === id
-          ? "border-[#00ADB5] bg-[#00ADB5]/10"
-          : "border-gray-200"
-      }`}
+      className={`flex justify-between items-center p-3 rounded-xl border cursor-pointer ${selected === id
+        ? "border-[#00ADB5] bg-[#00ADB5]/10"
+        : "border-gray-200"
+        }`}
     >
       <div className="flex items-center gap-3">
         {icon}

@@ -16,6 +16,14 @@ const Home = () => {
   const [pickup, setPickup] = useState(savedPickup || "");
   const [drop, setDrop] = useState(savedDrop || "");
 
+
+  const [pickupLatLng, setPickupLatLng] = useState(null);
+
+  //  control flags
+  const [isPickupManual, setIsPickupManual] = useState(false);
+  const [locationFetched, setLocationFetched] = useState(false);
+
+
   const pickupRef = useRef();
   const dropRef = useRef();
   const navigate = useNavigate();
@@ -25,6 +33,50 @@ const Home = () => {
     googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY,
     libraries,
   });
+  // location fetch krne k liye
+  useEffect(() => {
+    if (locationFetched || isPickupManual) return;
+
+    if (!navigator.geolocation) {
+      console.log("Geolocation not supported");
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const lat = position.coords.latitude;
+        const lng = position.coords.longitude;
+
+        setPickupLatLng({ lat, lng });
+        reverseGeocode(lat, lng);
+
+        setLocationFetched(true);
+      },
+      (error) => {
+        console.log("Location permission denied");
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+      }
+    );
+  }, [locationFetched, isPickupManual]);
+
+  //reverse geocoding function
+  const reverseGeocode = async (lat, lng) => {
+    const geocoder = new window.google.maps.Geocoder();
+
+    geocoder.geocode(
+      { location: { lat, lng } },
+      (results, status) => {
+        if (status === "OK" && results[0]) {
+          setPickup(results[0].formatted_address);
+        }
+      }
+    );
+  };
+
+
 
   useEffect(() => {
     // preload redux values into state if returning from dashboard
@@ -76,8 +128,8 @@ const Home = () => {
       {/* Hero Section */}
       <section className="flex flex-col md:flex-row items-center text-center md:text-left px-6 py-12 bg-gradient-to-b from-[#00ADB5]/10 to-white">
         <div className="md:w-1/2">
-          <h2 className="text-3xl md:text-5xl font-bold mb-4 leading-tight">
-            Ride Deliver <span className="text-[#00ADB5]">Earn!</span>
+          <h2 className="text-3xl md:text-3xl font-bold mb-4 leading-tight">
+           The easier way to  <span className="text-[#00ADB5]">move locally</span>
           </h2>
 
           <form className="w-full max-w-md mb-4">
@@ -89,10 +141,14 @@ const Home = () => {
                 type="text"
                 placeholder="Enter your current location"
                 value={pickup}
-                onChange={(e) => setPickup(e.target.value)}
+                onChange={(e) => {
+                  setPickup(e.target.value);
+                  setIsPickupManual(true);
+                }}
                 className="border border-gray-300 rounded-lg p-2 mb-4 w-full"
               />
             </Autocomplete>
+
 
             {mode === "ride" && (
               <Autocomplete
@@ -113,28 +169,26 @@ const Home = () => {
           <div className="flex flex-col sm:flex-row gap-3">
             <button
               onClick={handleBookRide}
-              className={`px-6 py-3 rounded-xl font-medium transition ${
-                mode === "ride"
-                  ? "bg-[#00ADB5] text-white"
-                  : "border border-[#00ADB5] text-[#00ADB5] hover:bg-[#00ADB5]/10"
-              }`}
+              className={`px-6 py-3 rounded-xl font-medium transition ${mode === "ride"
+                ? "bg-[#00ADB5] text-white"
+                : "border border-[#00ADB5] text-[#00ADB5] hover:bg-[#00ADB5]/10"
+                }`}
             >
               {mode === "ride" ? "Confirm Ride" : "Book a Ride"}
             </button>
 
             <button
               onClick={() => setMode("delivery")}
-              className={`px-6 py-3 rounded-xl font-medium transition ${
-                mode === "delivery"
-                  ? "bg-[#00ADB5] text-white"
-                  : "border border-[#00ADB5] text-[#00ADB5] hover:bg-[#00ADB5]/10"
-              }`}
+              className={`px-6 py-3 rounded-xl font-medium transition ${mode === "delivery"
+                ? "bg-[#00ADB5] text-white"
+                : "border border-[#00ADB5] text-[#00ADB5] hover:bg-[#00ADB5]/10"
+                }`}
             >
               Request a Delivery
             </button>
 
-            <button className="px-6 py-3 border border-[#00ADB5] bg-[#00ADB5] text-white rounded-xl font-medium hover:bg-[#12686d] transition">
-              Become a OnWay Sathi
+            <button  onClick={() => window.location.href = "http://localhost:5174"} className="px-6 py-3 border border-[#00ADB5] bg-[#00ADB5] text-white rounded-xl font-medium hover:bg-[#12686d] transition">
+              Become a OnWay Pilot
             </button>
           </div>
         </div>
@@ -150,7 +204,7 @@ const Home = () => {
         <p className="text-white/90 mb-6">
           Join the growing network of local riders and customers.
         </p>
-        <button className="px-6 py-3 bg-white text-[#00ADB5] rounded-xl font-semibold hover:bg-gray-100 transition">
+        <button  onClick={() => window.location.href = "http://localhost:5174"} className="px-6 py-3 bg-white text-[#00ADB5] rounded-xl font-semibold hover:bg-gray-100 transition">
           Get Started
         </button>
       </section>
