@@ -1,4 +1,5 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
+import toast from 'react-hot-toast';
 import axiosInstance from "../../api/axios";
 
 
@@ -21,6 +22,8 @@ const initialState = {
   role: localStorage.getItem('role') || '',
   data: parsedData,
 };
+
+const toastMap = new Map();
 
 
 export const createAccount = createAsyncThunk(
@@ -50,6 +53,11 @@ export const login = createAsyncThunk(
   async (data, { rejectWithValue }) => {
     try {
       const response = await axiosInstance.post('/auth/login', data);
+      toast.promise(Promise.resolve(response), {
+        success: (res) => res?.data?.message || "Logged in successfully",
+        loading: 'Logging you in...',
+        error: 'Ohh No!, Something went wrong. Please try again.',
+      });
       const token = response?.data?.data?.token;
       console.log("token from login thunk", token);
 
@@ -122,6 +130,11 @@ export const logout = createAsyncThunk('/auth/logout', async () => {
   try {
     const response = axiosInstance.post('/auth/logout');
     const apiResponse = await response;
+    toast.promise(Promise.resolve(apiResponse), {   
+      success: (res) => res?.data?.message || "Logged out successfully",
+      loading: 'Logging you out...',
+      error: 'Ohh No!, Something went wrong. Please try again.',
+    });
     console.log('Logout response:', apiResponse?.data?.message || 'Logged out');
     return apiResponse;
   } catch (error) {
@@ -135,18 +148,96 @@ const AuthSlice = createSlice({
   reducers: {},
   extraReducers: (builder) => {
     builder
+      // createAccount
+      .addCase(createAccount.pending, (_state, action) => {
+        const id = toast.loading('Registering account...');
+        toastMap.set(action.meta.requestId, id);
+      })
+      .addCase(createAccount.fulfilled, (state, action) => {
+        const id = toastMap.get(action.meta.requestId);
+        toast.success(action?.payload?.data?.message || 'Account created', { id });
+        toastMap.delete(action.meta.requestId);
+      })
+      .addCase(createAccount.rejected, (_state, action) => {
+        const id = toastMap.get(action.meta.requestId);
+        toast.error(action.payload?.message || action.error?.message || 'Account creation failed', { id });
+        toastMap.delete(action.meta.requestId);
+      })
+
+      // login
+      .addCase(login.pending, (_state, action) => {
+        const id = toast.loading('Logging in...');
+        toastMap.set(action.meta.requestId, id);
+      })
       .addCase(login.fulfilled, (state, action) => {
-        
+        const id = toastMap.get(action.meta.requestId);
+        toast.success(action?.payload?.data?.message || 'Logged in successfully', { id });
+        toastMap.delete(action.meta.requestId);
+
         state.isLoggedIn = true;
-        state.role = action?.payload?.data?.data?.userRole,
-          state.data = action?.payload?.data?.data?.userData
+        state.role = action?.payload?.data?.data?.userRole;
+        state.data = action?.payload?.data?.data?.userData;
 
         localStorage.setItem('isLoggedIn', true);
         localStorage.setItem('role', action?.payload?.data?.data?.userRole);
         localStorage.setItem('data', JSON.stringify(action?.payload?.data?.data?.userData));
       })
-      .addCase(logout.fulfilled, (state) => {
-        // reducer which will execute when the logout thunk is fulfilled
+      .addCase(login.rejected, (_state, action) => {
+        const id = toastMap.get(action.meta.requestId);
+        toast.error(action.payload?.message || action.error?.message || 'Login failed', { id });
+        toastMap.delete(action.meta.requestId);
+      })
+
+      // sendPhoneOTP
+      .addCase(sendPhoneOTP.pending, (_state, action) => {
+        const id = toast.loading('Sending OTP...');
+        toastMap.set(action.meta.requestId, id);
+      })
+      .addCase(sendPhoneOTP.fulfilled, (_state, action) => {
+        const id = toastMap.get(action.meta.requestId);
+        toast.success(action?.payload?.data?.message || 'OTP sent', { id });
+        toastMap.delete(action.meta.requestId);
+      })
+      .addCase(sendPhoneOTP.rejected, (_state, action) => {
+        const id = toastMap.get(action.meta.requestId);
+        toast.error(action.payload?.message || action.error?.message || 'OTP send failed', { id });
+        toastMap.delete(action.meta.requestId);
+      })
+
+      // verifyPhoneOTP
+      .addCase(verifyPhoneOTP.pending, (_state, action) => {
+        const id = toast.loading('Verifying OTP...');
+        toastMap.set(action.meta.requestId, id);
+      })
+      .addCase(verifyPhoneOTP.fulfilled, (state, action) => {
+        const id = toastMap.get(action.meta.requestId);
+        toast.success(action?.payload?.data?.message || 'OTP verified', { id });
+        toastMap.delete(action.meta.requestId);
+
+        state.isLoggedIn = true;
+        state.role = action?.payload?.data?.data?.userRole;
+        state.data = action?.payload?.data?.data?.userData;
+
+        localStorage.setItem('isLoggedIn', true);
+        localStorage.setItem('role', action?.payload?.data?.data?.userRole);
+        localStorage.setItem('data', JSON.stringify(action?.payload?.data?.data?.userData));
+      })
+      .addCase(verifyPhoneOTP.rejected, (_state, action) => {
+        const id = toastMap.get(action.meta.requestId);
+        toast.error(action.payload?.message || action.error?.message || 'OTP verification failed', { id });
+        toastMap.delete(action.meta.requestId);
+      })
+
+      // logout
+      .addCase(logout.pending, (_state, action) => {
+        const id = toast.loading('Logging out...');
+        toastMap.set(action.meta.requestId, id);
+      })
+      .addCase(logout.fulfilled, (state, action) => {
+        const id = toastMap.get(action.meta.requestId);
+        toast.success(action?.payload?.data?.message || 'Logged out', { id });
+        toastMap.delete(action.meta.requestId);
+
         localStorage.setItem('isLoggedIn', false);
         localStorage.setItem('role', '');
         localStorage.setItem('data', JSON.stringify({}));
@@ -154,6 +245,11 @@ const AuthSlice = createSlice({
         state.role = '';
         state.data = {};
       })
+      .addCase(logout.rejected, (_state, action) => {
+        const id = toastMap.get(action.meta.requestId);
+        toast.error(action.payload?.message || action.error?.message || 'Logout failed', { id });
+        toastMap.delete(action.meta.requestId);
+      });
   }
 });
 
