@@ -55,7 +55,7 @@ export default function UserDashboard() {
     userData = null;
   }
 
-  const userId = userData?._id;
+  const userId = userData?._id ||userData?.id;
 
 
   const [pickup, setPickupInput] = useState("");

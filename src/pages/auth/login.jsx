@@ -17,7 +17,9 @@ export default function EmailPasswordLogin({ onClose, onLoginSuccess }) {
 
     dispatch(login({ email, password })).then((res) => {
       if (res.meta.requestStatus === "fulfilled") {
-        onLoginSuccess?.(); // 👈 parent ko batao (dashboard / close modal)
+        navigate("/dashboard");
+        onLoginSuccess();   // 👈 dashboard ko batao
+     
       }
     });
   };

@@ -7,6 +7,7 @@ import VerifyOTP from './pages/auth/otpVerify.jsx';
 import './index.css'; 
 
 import { Routes, Route } from "react-router-dom";
+import EmailPasswordLogin from './pages/auth/login.jsx';
 
 
 
@@ -23,6 +24,7 @@ export default function App() {
          <Route path="/dashboard" element={<UserDashboard />} />
           <Route path="/phone-otp-login" element={<PhoneLogin/>} />
           <Route path="/phone-verify-otp" element={<VerifyOTP/>} />
+          <Route path="/login" element={<EmailPasswordLogin/>} />
 
       </Routes>
     
