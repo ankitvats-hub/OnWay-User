@@ -105,13 +105,15 @@ export const verifyPhoneOTP = createAsyncThunk(
       const response = await axiosInstance.post('/auth/verify-phone-otp', { contactNumber: phone, otp });
       console.log("response from verify otp thunk", response);
       const token = response?.data?.data?.token;
+     
       const userData = response?.data?.data?.user;
-      console.log("userData from verify otp thunk", userData);
+      
 
       if (token) {
         localStorage.setItem("authToken", token);
       }
-      localStorage.setItem("data", JSON.stringify(userData));
+      console.log("Storing user data in localStorage:", userData);
+      localStorage.setItem("data", userData ? JSON.stringify(userData) : JSON.stringify({}));
 
 
       console.log('Verify OTP response:', response?.data?.message || 'OTP verified successfully');
@@ -216,11 +218,11 @@ const AuthSlice = createSlice({
 
         state.isLoggedIn = true;
         state.role = action?.payload?.data?.data?.userRole;
-        state.data = action?.payload?.data?.data?.userData;
+        state.data = action?.payload?.data?.data?.user;
 
         localStorage.setItem('isLoggedIn', true);
         localStorage.setItem('role', action?.payload?.data?.data?.userRole);
-        localStorage.setItem('data', JSON.stringify(action?.payload?.data?.data?.userData));
+        localStorage.setItem('data', JSON.stringify(action?.payload?.data?.data?.user));
       })
       .addCase(verifyPhoneOTP.rejected, (_state, action) => {
         const id = toastMap.get(action.meta.requestId);

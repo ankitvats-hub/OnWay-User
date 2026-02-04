@@ -14,6 +14,8 @@ import {
   createRide,
 } from "../redux/slices/rideSlice";
 
+
+
 import PhoneLogin from "./auth/otpLogin.jsx";
 import VerifyOTP from "./auth/otpVerify.jsx";
 import logout from "../redux/slices/authSlice"
@@ -46,6 +48,7 @@ export default function UserDashboard() {
 
   try {
     const raw = localStorage.getItem("data");
+    console.log("Raw user data from localStorage:", raw);
     userData = raw ? JSON.parse(raw) : null;
   } catch (e) {
     console.error("Invalid user data in localStorage", e);
@@ -83,6 +86,7 @@ export default function UserDashboard() {
 
 
   useEffect(() => {
+    console.log("userId in socket useEffect:", userId);
     if (!userId) return;
 
     socket.connect();
