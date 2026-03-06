@@ -8,6 +8,7 @@ import './index.css';
 
 import { Routes, Route } from "react-router-dom";
 import EmailPasswordLogin from './pages/auth/login.jsx';
+import UserDelivery from './pages/delivery.jsx';
 
 
 
@@ -25,12 +26,12 @@ export default function App() {
           <Route path="/phone-otp-login" element={<PhoneLogin/>} />
           <Route path="/phone-verify-otp" element={<VerifyOTP/>} />
           <Route path="/login" element={<EmailPasswordLogin/>} />
+          <Route path="/delivery" element={<UserDelivery />} />
 
       </Routes>
     
     </>
   );
 }
-
 
 

@@ -8,8 +8,8 @@ export const getFareEstimate = createAsyncThunk(
   async ({ pickup, drop }, { rejectWithValue }) => {
     try {
       const res = await axiosInstance.post("/ride/calculate", { pickup, drop });
-      console.log("Fare estimate response:", res);
-    
+      
+  
       return res.data; 
     } catch (err) {
       return rejectWithValue(err.response?.data || err.message);
@@ -42,6 +42,8 @@ const rideSlice = createSlice({
     pickup: "",
     drop: "",
     fare: null,
+    distance: null,
+    duration: null,
     status: "idle",
     error: null,
   },
@@ -57,6 +59,12 @@ const rideSlice = createSlice({
     setRideLocations: (state, action) => {
       state.pickup = action.payload.pickup;
       state.drop = action.payload.drop;
+    },
+    setDistance: (state, action) => {
+      state.distance = action.payload;
+    },
+    setDuration: (state, action) => {
+      state.duration = action.payload;
     },
   },
   extraReducers: (builder) => {
@@ -75,5 +83,5 @@ const rideSlice = createSlice({
   },
 });
 
-export const { setPickup, setDrop, setRideLocations } = rideSlice.actions;
+export const { setPickup, setDrop, setRideLocations, setDistance, setDuration } = rideSlice.actions;
 export default rideSlice.reducer;

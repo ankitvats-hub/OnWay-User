@@ -1,24 +1,21 @@
-import React, { useState, useCallback, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { MapPin, Navigation, Bike, Car, Truck } from "lucide-react";
 import {
   GoogleMap,
   useLoadScript,
-  DirectionsRenderer, Marker
-
+  DirectionsRenderer,
+  Marker
 } from "@react-google-maps/api";
 import { useDispatch, useSelector } from "react-redux";
 import {
   getFareEstimate,
   setPickup,
   setDrop,
-  createRide,
+  createRide
 } from "../redux/slices/rideSlice";
-
-
 
 import PhoneLogin from "./auth/otpLogin.jsx";
 import VerifyOTP from "./auth/otpVerify.jsx";
-import logout from "../redux/slices/authSlice"
 import { useNavigate } from "react-router-dom";
 import socket from "../socket";
 
@@ -30,33 +27,35 @@ const mapContainerStyle = {
   margin: "0 auto",
 };
 
+const GOOGLE_MAP_LIBRARIES = ["places"];
 const center = { lat: 28.6139, lng: 77.209 };
 
 export default function UserDashboard() {
   const { isLoaded } = useLoadScript({
     googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY,
-    libraries: ["places"],
+    libraries: GOOGLE_MAP_LIBRARIES,
   });
 
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { pickup: savedPickup, drop: savedDrop, fare } = useSelector(
-    (state) => state.ride
-  );
+  const { pickup: savedPickup, drop: savedDrop, fare } =
+    useSelector((state) => state.ride);
 
-  let userData = null;
-
-  try {
-    const raw = localStorage.getItem("data");
-    console.log("Raw user data from localStorage:", raw);
-    userData = raw ? JSON.parse(raw) : null;
-  } catch (e) {
-    console.error("Invalid user data in localStorage", e);
-    userData = null;
-  }
-
-  const userId = userData?._id ||userData?.id;
-
+  const raw = localStorage.getItem("data");
+  const userData = raw ? JSON.parse(raw) : null;
+  const getUserIdFromToken = () => {
+    try {
+      const token = localStorage.getItem("authToken");
+      if (!token) return null;
+      const payload = token.split(".")[1];
+      if (!payload) return null;
+      const decoded = JSON.parse(atob(payload));
+      return decoded?.id || null;
+    } catch {
+      return null;
+    }
+  };
+  const userId = userData?._id || userData?.id || getUserIdFromToken();
 
   const [pickup, setPickupInput] = useState("");
   const [drop, setDropInput] = useState("");
@@ -69,24 +68,24 @@ export default function UserDashboard() {
   });
 
   const [directions, setDirections] = useState(null);
-
+  const [distance, setDistance] = useState(null);
+  const [duration, setDuration] = useState(null);
 
   const [showLoginPopup, setShowLoginPopup] = useState(false);
   const [showOtpPopup, setShowOtpPopup] = useState(false);
   const [pendingRide, setPendingRide] = useState(false);
   const [loginPhone, setLoginPhone] = useState("");
 
-
   const [searchingPilot, setSearchingPilot] = useState(false);
   const [assignedPilot, setAssignedPilot] = useState(null);
-  const [pilotLocation, setPilotLocation] = useState(null);
-
+  const [pilotAddress, setPilotAddress] = useState("");
+  const [pilotMarker, setPilotMarker] = useState(null);
 
   const mapRef = useRef();
 
+  /* ---------------- SOCKET SECTION ---------------- */
 
   useEffect(() => {
-    console.log("userId in socket useEffect:", userId);
     if (!userId) return;
 
     socket.connect();
@@ -96,39 +95,64 @@ export default function UserDashboard() {
     });
 
     socket.on("ride_accepted", (data) => {
-      setSearchingPilot(false);
       setAssignedPilot(data.pilot);
-      setPilotLocation(data.pilot.location);
-      console.log("pilot location update received:", data.pilot.location);
+      setSearchingPilot(false);
+
+      const { lat, lng } = data.pilot.location;
+      setPilotMarker({ lat, lng });
+
+      if (window.google) {
+        const geocoder = new window.google.maps.Geocoder();
+        geocoder.geocode(
+          { location: { lat, lng } },
+          (results, status) => {
+            if (status === "OK" && results[0]) {
+              setPilotAddress(results[0].formatted_address);
+            } else {
+              setPilotAddress("Location unavailable");
+            }
+          }
+        );
+      }
     });
 
-    socket.on("disconnect", () => { });
+    socket.on("pilot_live_location", ({ lat, lng }) => {
+      setPilotMarker({ lat, lng });
+
+      if (mapRef.current) {
+        mapRef.current.panTo({ lat, lng });
+      }
+    });
+
+    socket.on("ride_not_found", () => {
+      setSearchingPilot(false);
+      alert("No pilot available nearby. Try again.");
+    });
 
     return () => {
       socket.off("connect");
       socket.off("ride_accepted");
-      socket.off("disconnect");
+      socket.off("pilot_live_location");
+      socket.off("ride_not_found");
       socket.disconnect();
     };
   }, [userId]);
 
-
+  /* ---------------- REST OF LOGIC ---------------- */
 
   useEffect(() => {
     if (savedPickup) setPickupInput(savedPickup);
     if (savedDrop) setDropInput(savedDrop);
-  }, []);
+  }, [savedPickup, savedDrop]);
 
   const handlePickupChange = (e) => {
-    const value = e.target.value;
-    setPickupInput(value);
-    dispatch(setPickup(value));
+    setPickupInput(e.target.value);
+    dispatch(setPickup(e.target.value));
   };
 
   const handleDropChange = (e) => {
-    const value = e.target.value;
-    setDropInput(value);
-    dispatch(setDrop(value));
+    setDropInput(e.target.value);
+    dispatch(setDrop(e.target.value));
   };
 
   useEffect(() => {
@@ -137,6 +161,8 @@ export default function UserDashboard() {
         dispatch(getFareEstimate({ pickup, drop })).then((res) => {
           if (res.meta.requestStatus === "fulfilled") {
             setFareData(res.payload);
+            setDistance(res.payload.distance);
+            setDuration(res.payload.duration);
           }
         });
       }
@@ -149,23 +175,22 @@ export default function UserDashboard() {
   }, [fare]);
 
   useEffect(() => {
-    if (pickup && drop) {
-      const service = new google.maps.DirectionsService();
+    if (pickup && drop && window.google) {
+      const service = new window.google.maps.DirectionsService();
       service.route(
         {
           origin: pickup,
           destination: drop,
-          travelMode: google.maps.TravelMode.DRIVING,
+          travelMode: window.google.maps.TravelMode.DRIVING,
         },
         (result, status) => {
-          if (status === "OK" && result) {
+          if (status === "OK") {
             setDirections(result);
           }
         }
       );
     }
   }, [pickup, drop]);
-
 
   const confirmRide = () => {
     setSearchingPilot(true);
@@ -184,11 +209,8 @@ export default function UserDashboard() {
   };
 
   const handleLogout = () => {
-
     localStorage.clear();
-
     socket.disconnect();
-
     navigate("/");
   };
 
@@ -209,14 +231,22 @@ export default function UserDashboard() {
     confirmRide();
   };
 
-  if (!isLoaded) return <p className="text-center mt-20 text-gray-600">Loading Map...</p>;
+  if (!isLoaded)
+    return <p className="text-center mt-20 text-gray-600">Loading Map...</p>;
 
   return (
     <div className="flex flex-col items-center w-full min-h-screen bg-linear-to-b from-[#00ADB5]/10 to-white pb-10">
 
       <div className="w-full px-5 py-3 bg-white shadow-md flex justify-between items-center sticky top-0 z-10">
-        <h1 className="text-2xl font-bold text-[#00ADB5]">OnWay Dashboard</h1>
-        <h2 className="text-l font-bold text-[#00ADB5] hover:text-[#066065] cursor-pointer" onClick={handleLogout}> logout</h2>
+        <h1 className="text-2xl font-bold text-[#00ADB5]">
+          OnWay Dashboard
+        </h1>
+        <h2
+          className="font-bold text-[#00ADB5] cursor-pointer"
+          onClick={handleLogout}
+        >
+          logout
+        </h2>
       </div>
 
       <div className="w-[90%] bg-white mt-4 p-4 rounded-2xl shadow-sm">
@@ -242,6 +272,12 @@ export default function UserDashboard() {
       </div>
 
       <div className="mt-4 w-[90%] rounded-2xl overflow-hidden shadow-lg">
+        {distance && duration && (
+          <p className="p-3 bg-white text-center font-semibold">
+            Distance: {distance} | Duration: {duration}
+          </p>
+        )}
+
         <GoogleMap
           mapContainerStyle={mapContainerStyle}
           zoom={12}
@@ -250,16 +286,15 @@ export default function UserDashboard() {
         >
           {directions && <DirectionsRenderer directions={directions} />}
 
-          {pilotLocation && (
-  <Marker
-    position={{
-      lat: Number(pilotLocation.lat),
-      lng: Number(pilotLocation.lng),
-    }}
-  />
-)}
-
-
+          {pilotMarker && (
+            <Marker
+              position={pilotMarker}
+              icon={{
+                url:
+                  "https://maps.google.com/mapfiles/ms/icons/blue-dot.png",
+              }}
+            />
+          )}
         </GoogleMap>
       </div>
 
@@ -287,12 +322,11 @@ export default function UserDashboard() {
 
       {assignedPilot && (
         <div className="mt-4 bg-white p-4 rounded-xl shadow-sm w-[90%]">
-          <p className="font-semibold text-green-600">
-            🚖 Pilot Assigned
-          </p>
+          <p className="font-semibold text-green-600">Pilot Assigned</p>
           <p>Name: {assignedPilot.name}</p>
           <p>Vehicle: {assignedPilot.vehicleType}</p>
           <p>Phone: {assignedPilot.phone}</p>
+          <p>Location: {pilotAddress || "Fetching location..."}</p>
         </div>
       )}
 
@@ -313,7 +347,11 @@ export default function UserDashboard() {
           onClose={() => setShowOtpPopup(false)}
           onVerified={() => {
             setShowOtpPopup(false);
-            localStorage.setItem("authToken", "verified-user");
+            const token = localStorage.getItem("authToken");
+            if (!token) {
+              alert("Login token missing. Please try again.");
+              return;
+            }
             if (pendingRide) confirmRide();
           }}
         />
@@ -326,10 +364,11 @@ function RideOption({ id, name, fare, selected, setSelected, icon }) {
   return (
     <div
       onClick={() => setSelected(id)}
-      className={`flex justify-between items-center p-3 rounded-xl border cursor-pointer ${selected === id
-        ? "border-[#00ADB5] bg-[#00ADB5]/10"
-        : "border-gray-200"
-        }`}
+      className={`flex justify-between items-center p-3 rounded-xl border cursor-pointer ${
+        selected === id
+          ? "border-[#00ADB5] bg-[#00ADB5]/10"
+          : "border-gray-200"
+      }`}
     >
       <div className="flex items-center gap-3">
         {icon}
